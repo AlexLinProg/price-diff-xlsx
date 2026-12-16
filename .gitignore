@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# отчёты и настоящие прайсы в репо не кладём
+отчёт*.xlsx
+report*.xlsx
+прайсы/
