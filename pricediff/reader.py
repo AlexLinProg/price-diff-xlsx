@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass
 
 from openpyxl import load_workbook
@@ -22,6 +23,32 @@ class Item:
     name: str
     price: float | None
     row: int
+
+
+def parse_price(value):
+    """1 234,50 / "1234.5 руб." / 1234.5 -> 1234.5, мусор -> None"""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    text = str(value).replace("\xa0", "").replace(" ", "")
+    text = text.replace(",", ".")
+    text = re.sub(r"[^0-9.\-]", "", text)
+    # если точек несколько, то первые были разделителями тысяч
+    if text.count(".") > 1:
+        head, _, tail = text.rpartition(".")
+        text = head.replace(".", "") + "." + tail
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def norm_article(value):
+    # excel любит превращать 00123 в 123.0, хотя бы .0 уберём
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    return " ".join(str(value).split()).upper()
 
 
 def _norm(text):
@@ -68,5 +95,10 @@ def read_price(path, columns=None):
         article = cell("article")
         if article is None or str(article).strip() == "":
             continue
-        items.append(Item(str(article).strip(), str(cell("name") or "").strip(), cell("price"), row_num))
+        items.append(Item(
+            article=norm_article(article),
+            name=str(cell("name") or "").strip(),
+            price=parse_price(cell("price")),
+            row=row_num,
+        ))
     return items
