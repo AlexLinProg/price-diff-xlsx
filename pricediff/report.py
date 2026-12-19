@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
@@ -39,9 +41,31 @@ def _changes(changes):
              round(c.percent, 1) if c.percent is not None else None] for c in changes]
 
 
-def write_report(result, path):
+def _summary(wb, result, old_name, new_name):
+    ws = wb.active
+    ws.title = "Сводка"
+    rows = [
+        ("Старый прайс", old_name or ""),
+        ("Новый прайс", new_name or ""),
+        ("Сравнено", datetime.now().strftime("%d.%m.%Y %H:%M")),
+        (),
+        ("Новые товары", len(result.added)),
+        ("Пропали", len(result.removed)),
+        ("Подорожали", len(result.up)),
+        ("Подешевели", len(result.down)),
+        ("Строк с дублями артикулов", len(result.duplicates)),
+    ]
+    for row in rows:
+        ws.append(row)
+    for (cell,) in ws.iter_rows(min_col=1, max_col=1):
+        cell.font = Font(bold=True)
+    ws.column_dimensions["A"].width = 28
+    ws.column_dimensions["B"].width = 40
+
+
+def write_report(result, path, old_name=None, new_name=None):
     wb = Workbook()
-    wb.remove(wb.active)
+    _summary(wb, result, old_name, new_name)
     item_header = ["Артикул", "Наименование", "Цена", "Строка в файле"]
     _sheet(wb, "Новые", item_header, [[i.article, i.name, i.price, i.row] for i in result.added],
            money_cols=(3,))
