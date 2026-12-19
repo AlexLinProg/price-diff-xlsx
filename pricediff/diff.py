@@ -25,9 +25,19 @@ class DiffResult:
     removed: list = field(default_factory=list)
     up: list = field(default_factory=list)
     down: list = field(default_factory=list)
+    # (какой файл, Item) - все строки, у которых артикул встречается больше одного раза
+    duplicates: list = field(default_factory=list)
+
+
+def find_duplicates(items):
+    counts = {}
+    for item in items:
+        counts[item.article] = counts.get(item.article, 0) + 1
+    return [item for item in items if counts[item.article] > 1]
 
 
 def index_by_article(items):
+    # при дублях берём первую строку, остальные покажем отдельным листом
     result = {}
     for item in items:
         result.setdefault(item.article, item)
@@ -39,6 +49,8 @@ def compare(old_items, new_items, min_percent=0.0):
     old = index_by_article(old_items)
     new = index_by_article(new_items)
     res = DiffResult()
+    res.duplicates = [("старый", i) for i in find_duplicates(old_items)]
+    res.duplicates += [("новый", i) for i in find_duplicates(new_items)]
     res.added = [item for art, item in new.items() if art not in old]
     res.removed = [item for art, item in old.items() if art not in new]
 
