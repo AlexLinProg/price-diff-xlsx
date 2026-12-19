@@ -1,11 +1,36 @@
 from openpyxl import Workbook
+from openpyxl.styles import Font, PatternFill
+from openpyxl.utils import get_column_letter
+
+HEADER_FILL = PatternFill("solid", fgColor="DDEBF7")
+UP_FILL = PatternFill("solid", fgColor="F8CBAD")
+DOWN_FILL = PatternFill("solid", fgColor="C6EFCE")
+MONEY = "#,##0.00"
 
 
-def _sheet(wb, title, header, rows):
+def _sheet(wb, title, header, rows, money_cols=(), fill=None):
     ws = wb.create_sheet(title)
     ws.append(header)
+    for cell in ws[1]:
+        cell.font = Font(bold=True)
+        cell.fill = HEADER_FILL
     for row in rows:
         ws.append(row)
+    ws.freeze_panes = "A2"
+    if ws.max_row > 1:
+        ws.auto_filter.ref = ws.dimensions
+
+    for col in money_cols:
+        for (cell,) in ws.iter_rows(min_row=2, min_col=col, max_col=col):
+            cell.number_format = MONEY
+    if fill:
+        for row in ws.iter_rows(min_row=2):
+            row[-1].fill = fill
+
+    # ширина по самому длинному значению, но без фанатизма
+    for idx, column in enumerate(ws.columns, start=1):
+        longest = max(len(str(c.value)) if c.value is not None else 0 for c in column)
+        ws.column_dimensions[get_column_letter(idx)].width = min(max(longest + 2, 10), 60)
     return ws
 
 
@@ -18,11 +43,13 @@ def write_report(result, path):
     wb = Workbook()
     wb.remove(wb.active)
     item_header = ["Артикул", "Наименование", "Цена", "Строка в файле"]
-    _sheet(wb, "Новые", item_header, [[i.article, i.name, i.price, i.row] for i in result.added])
-    _sheet(wb, "Пропали", item_header, [[i.article, i.name, i.price, i.row] for i in result.removed])
+    _sheet(wb, "Новые", item_header, [[i.article, i.name, i.price, i.row] for i in result.added],
+           money_cols=(3,))
+    _sheet(wb, "Пропали", item_header, [[i.article, i.name, i.price, i.row] for i in result.removed],
+           money_cols=(3,))
     change_header = ["Артикул", "Наименование", "Было", "Стало", "Разница", "%"]
-    _sheet(wb, "Подорожали", change_header, _changes(result.up))
-    _sheet(wb, "Подешевели", change_header, _changes(result.down))
+    _sheet(wb, "Подорожали", change_header, _changes(result.up), money_cols=(3, 4, 5), fill=UP_FILL)
+    _sheet(wb, "Подешевели", change_header, _changes(result.down), money_cols=(3, 4, 5), fill=DOWN_FILL)
     _sheet(wb, "Дубли артикулов", ["Файл", "Артикул", "Наименование", "Цена", "Строка в файле"],
-           [[f, i.article, i.name, i.price, i.row] for f, i in result.duplicates])
+           [[f, i.article, i.name, i.price, i.row] for f, i in result.duplicates], money_cols=(4,))
     wb.save(path)
