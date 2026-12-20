@@ -73,10 +73,16 @@ def find_header(rows, columns):
     return None, {}
 
 
-def read_price(path, columns=None):
+def read_price(path, columns=None, sheet=None):
     columns = columns or DEFAULT_COLUMNS
     wb = load_workbook(path, read_only=True, data_only=True)
-    ws = wb.active
+    if sheet:
+        if sheet not in wb.sheetnames:
+            wb.close()
+            raise PriceError(f"{path}: нет листа «{sheet}», есть: {', '.join(wb.sheetnames)}")
+        ws = wb[sheet]
+    else:
+        ws = wb.active
     rows = list(ws.iter_rows(values_only=True))
     wb.close()
 
