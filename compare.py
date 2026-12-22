@@ -11,16 +11,55 @@ from pricediff.diff import compare
 from pricediff.reader import PriceError, read_price
 from pricediff.report import write_report
 
+HERE = Path(__file__).resolve().parent
+DEFAULT_FOLDER = HERE / "прайсы"
+# если положить настройки сюда, они подхватятся без -s (так удобно отдавать клиенту)
+DEFAULT_SUPPLIER = HERE / "supplier.json"
 
-def run(args):
-    settings = load_supplier(args.supplier)
-    if args.min_percent is not None:
-        settings["min_percent"] = args.min_percent
 
+def is_price_file(p):
+    return (p.suffix.lower() in (".xlsx", ".xlsm") and not p.name.startswith("~$")
+            and not p.name.lower().startswith(("отчёт", "отчет", "report")))
+
+
+def two_latest(folder):
+    files = sorted((p for p in folder.iterdir() if is_price_file(p)), key=lambda p: p.stat().st_mtime)
+    if len(files) < 2:
+        raise PriceError(f"в папке {folder} нужно минимум два прайса .xlsx, сейчас {len(files)}")
+    return files[-2], files[-1]
+
+
+def by_date(a, b):
+    # при перетаскивании на кнопку порядок файлов не угадаешь, поэтому старый - тот, что раньше изменён
+    return (a, b) if a.stat().st_mtime <= b.stat().st_mtime else (b, a)
+
+
+def pick_files(args):
+    if args.folder is not None:
+        folder = Path(args.folder) if args.folder else DEFAULT_FOLDER
+        if not folder.is_dir():
+            folder.mkdir(parents=True, exist_ok=True)
+            raise PriceError(f"положите два прайса в папку {folder} и запустите ещё раз")
+        return two_latest(folder)
+    if not args.old or not args.new:
+        raise PriceError("укажите два файла (старый и новый) или --folder")
     old_path, new_path = Path(args.old), Path(args.new)
     for p in (old_path, new_path):
         if not p.exists():
             raise PriceError(f"нет такого файла: {p}")
+    if args.by_date:
+        old_path, new_path = by_date(old_path, new_path)
+    return old_path, new_path
+
+
+def run(args):
+    supplier = args.supplier or (DEFAULT_SUPPLIER if DEFAULT_SUPPLIER.exists() else None)
+    settings = load_supplier(supplier)
+    if args.min_percent is not None:
+        settings["min_percent"] = args.min_percent
+
+    old_path, new_path = pick_files(args)
+    for p in (old_path, new_path):
         if p.suffix.lower() not in (".xlsx", ".xlsm"):
             raise PriceError(f"{p.name}: нужен файл .xlsx (старый .xls можно пересохранить в Excel)")
 
@@ -42,8 +81,11 @@ def run(args):
 
 def main():
     parser = argparse.ArgumentParser(description="Сравнивает два прайса поставщика")
-    parser.add_argument("old", help="старый прайс .xlsx")
-    parser.add_argument("new", help="новый прайс .xlsx")
+    parser.add_argument("old", nargs="?", help="старый прайс .xlsx")
+    parser.add_argument("new", nargs="?", help="новый прайс .xlsx")
+    parser.add_argument("-f", "--folder", nargs="?", const="",
+                        help="взять два самых свежих прайса из папки (по умолчанию «прайсы» рядом со скриптом)")
+    parser.add_argument("--by-date", action="store_true", help="старым считать файл, который изменён раньше")
     parser.add_argument("-o", "--output", help="куда сохранить отчёт")
     parser.add_argument("-s", "--supplier", help="настройки поставщика .json (см. suppliers/example.json)")
     parser.add_argument("--min-percent", type=float, help="не показывать изменения цены меньше N%%")
