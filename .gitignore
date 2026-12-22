@@ -9,3 +9,4 @@ venv/
 report*.xlsx
 прайсы/
 !demo/*.xlsx
+supplier.json
