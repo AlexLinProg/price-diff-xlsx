@@ -8,3 +8,4 @@ venv/
 отчёт*.xlsx
 report*.xlsx
 прайсы/
+!demo/*.xlsx
