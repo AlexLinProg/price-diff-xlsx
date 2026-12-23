@@ -33,7 +33,8 @@ def parse_price(value):
         return float(value)
     text = str(value).replace("\xa0", "").replace(" ", "")
     text = text.replace(",", ".")
-    text = re.sub(r"[^0-9.\-]", "", text)
+    # точка от «руб.» в конце тоже не нужна
+    text = re.sub(r"[^0-9.\-]", "", text).strip(".")
     # если точек несколько, то первые были разделителями тысяч
     if text.count(".") > 1:
         head, _, tail = text.rpartition(".")
